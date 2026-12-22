@@ -6,45 +6,42 @@
 <meta name="robots" content="noindex">
 <title>Spørgeskema</title>
 <style>
-  :root { --fg:#111; --muted:#777; --line:#ddd; --bg:#fff; }
+  :root { --fg:#111; --muted:#666; --line:#ddd; --bg:#fff; }
   * { box-sizing: border-box; }
   html, body { margin:0; background:var(--bg); color:var(--fg); }
   body { font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
   #bar { position:fixed; top:0; left:0; height:2px; background:var(--fg); width:0; transition:width .3s; }
   main { max-width:640px; margin:0 auto; padding:56px 20px 80px; }
   h1 { font-size:22px; font-weight:600; margin:0 0 20px; }
-  h2 { font-size:18px; font-weight:600; margin:32px 0 10px; }
   p { margin:0 0 14px; }
   .muted { color:var(--muted); font-size:15px; }
-  .q { margin:32px 0 0; }
-  .q > .label { font-weight:600; margin-bottom:10px; }
-  .stmt { margin:0 0 12px; }
-  hr { border:0; border-top:1px solid var(--line); margin:32px 0; }
-  img { display:block; max-width:100%; height:auto; margin:20px auto; }
-  /* svarmuligheder */
+  .q { margin:36px 0 0; }
+  .q > .label { font-weight:600; margin:0 0 12px; }
+  .count { color:var(--muted); font-size:14px; margin-bottom:8px; }
+  .info { margin:0 0 20px; }
+  .policy { border-left:3px solid var(--fg); padding:2px 0 2px 16px; font-size:19px; margin:0; }
   .opts { display:flex; flex-direction:column; gap:8px; }
   .opt { display:flex; gap:12px; align-items:flex-start; padding:11px 14px; border:1px solid var(--line); cursor:pointer; user-select:none; }
   .opt:hover { border-color:#999; }
-  .opt input { margin:4px 0 0; accent-color:var(--fg); flex:none; }
+  .opt input { margin:4px 0 0; width:16px; height:16px; accent-color:var(--fg); flex:none; }
   .opt.sel { border-color:var(--fg); }
-  .opt b { font-weight:600; }
-  /* knapper */
-  .nav { margin-top:40px; display:flex; align-items:center; gap:16px; }
+  .nav { margin-top:40px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
   button { font:inherit; font-size:16px; background:var(--fg); color:#fff; border:1px solid var(--fg); padding:9px 26px; cursor:pointer; }
-  button:disabled { background:#fff; color:#aaa; border-color:#ccc; cursor:default; }
-  .hint { color:#b00; font-size:14px; }
-  /* skala */
-  .slider { margin:18px 0 0; }
-  .slider input[type=range] { width:100%; margin:0; accent-color:var(--fg); }
-  .slider input.untouched::-webkit-slider-thumb { opacity:0; }
-  .slider input.untouched::-moz-range-thumb { opacity:0; }
-  .ticks { display:flex; justify-content:space-between; font-size:14px; color:var(--muted); margin-top:4px; }
+  .hint { color:#b00; font-size:15px; }
+  input[type=range] { width:100%; height:28px; margin:0; accent-color:var(--fg); }
+  input.untouched::-webkit-slider-thumb { opacity:0; }
+  input.untouched::-moz-range-thumb { opacity:0; }
+  .ticks { display:flex; justify-content:space-between; font-size:14px; color:var(--muted); }
   .val { margin-top:8px; font-size:15px; }
   textarea { width:100%; min-height:130px; font:inherit; font-size:16px; padding:10px; border:1px solid var(--line); resize:vertical; }
   textarea:focus { outline:none; border-color:var(--fg); }
-  .pair-count { color:var(--muted); font-size:14px; margin-bottom:8px; }
-  .fade { animation:fade .25s ease; }
-  @keyframes fade { from { opacity:0; } to { opacity:1; } }
+  #circle { display:block; width:100%; max-width:320px; margin:0 auto 20px; }
+  #circle rect { transition:fill .15s; }
+  .crow { margin:0 0 14px; }
+  .crow .top { display:flex; justify-content:space-between; align-items:center; font-size:16px; }
+  .key { display:inline-block; width:13px; height:13px; margin-right:9px; border:1px solid; vertical-align:-1px; }
+  .crow b { font-weight:600; }
+  pre { font-size:13px; white-space:pre-wrap; word-break:break-word; border:1px solid var(--line); padding:12px; }
 </style>
 </head>
 <body>
@@ -56,22 +53,33 @@
    INDSTILLINGER
    ===================================================================== */
 var SHEET_URL = 'https://script.google.com/macros/s/AKfycbxMBXflf2DL9mpCxTH9ulfvwc3Mqwd3lWhJlVl7msfRxrubHbbxtXP-39VqgV-jt-n7/exec';
-var N_PAIRS = 5;            // antal par i item 1 (anticipatory filter)
-var CUT_LOW = 0.3;          // Lav:    win_share <  0,3
-var CUT_HIGH = 0.8;         // Mellem: 0,3 <= win_share < 0,8   Høj: >= 0,8
+var SURVEY = 'politikere_22december26';   // skelner de nye svar fra gamle svar i samme ark
+
+// Andel, der ser tallet ved det sidste forslag.
+// 1 = alle ser tallet. 0.5 = halvdelen ser tallet, halvdelen ser samme forslag på plads 4 uden tal.
+var TREAT_SHARE = 1;
+
+var MAX_VOTE = 15;                        // skala for elektoral sanktion: -15 til +15
+
+/* =====================================================================
+   FORSLAG
+   ===================================================================== */
+var ITEMS = {
+  A: { text: 'Gør uligheden mindre ved at hæve skatten for de 10 procent med de højeste indkomster, og brug pengene til at sænke skatten for lavtlønnede.',
+       info: '58 % af danskerne er enige i, at skattesystemet i højere grad end i dag bør bidrage til at mindske den økonomiske ulighed. 16 % er uenige. (Epinion, januar 2026, N = 2.002)' },
+  B: { text: 'Gør indkomstskatten enklere ved at indføre en flad skattesats, så alle betaler den samme procentdel i skat.',
+       info: '69 % af danskerne er enige i, at det danske skattesystem er for kompliceret. 8 % er uenige. (Epinion, august 2025, N = 1.008)' },
+  C: { text: 'Giv flere børn mulighed for at gå til sport og fritidsaktiviteter ved at give fritidspas til familier med lave indkomster.' },
+  D: { text: 'Lad folk beholde mere af deres løn ved at hæve beskæftigelsesfradraget, så alle i job betaler mindre i skat.' }
+};
 
 /* =====================================================================
    HJÆLPERE
    ===================================================================== */
-function rnd() { return Math.random(); }
-function pick(arr) { return arr[Math.floor(rnd() * arr.length)]; }
-function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function el(tag, attrs, html) { var e = document.createElement(tag); if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]); if (html != null) e.innerHTML = html; return e; }
-function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-function catOf(ws) { return ws < CUT_LOW ? 'lav' : (ws < CUT_HIGH ? 'mellem' : 'hoej'); }
-function fmtPct(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' %'; }
+function fmtVote(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' procentpoint'; }
 function now() { return Date.now(); }
-
 var app = document.getElementById('app');
 var bar = document.getElementById('bar');
 
@@ -79,336 +87,229 @@ var bar = document.getElementById('bar');
    RESPONDENT OG RANDOMISERING
    ===================================================================== */
 var params = new URLSearchParams(location.search);
-var R = {};   // alt der gemmes i "Besvarelser"
+var TEST = params.get('test') === '1';    // ?test=1 viser data til sidst og sender intet
+var R = {};                               // én række i regnearket
+R.survey = SURVEY;
 R.resp_id = params.get('id') || ('r' + Math.random().toString(36).slice(2, 10));
 R.start_time = new Date().toISOString();
-R.user_agent = navigator.userAgent;
-R.filter_n_pairs = N_PAIRS;
 
-// Grundskyld: randomisering 1 (info), 2 (informationsbetingelse), 3 (rækkefølge)
-R.gs_info = rnd() < 0.5 ? 1 : 0;
-if (R.gs_info) {
-  var condA = rnd() < 0.5;
-  R.gs_info_cond = condA ? 'A_reg72_prog28' : 'B_reg28_prog72';
-  R.gs_reg_support = condA ? 72 : 28;
-  R.gs_prog_support = condA ? 28 : 72;
-} else {
-  R.gs_info_cond = 'none';
-  R.gs_reg_support = '';
-  R.gs_prog_support = '';
-}
-R.gs_order = rnd() < 0.5 ? 'reg_first' : 'prog_first';
-R.reg_position = R.gs_order === 'reg_first' ? 1 : 2;
-R.prog_position = R.gs_order === 'reg_first' ? 2 : 1;
-
-/* =====================================================================
-   DATA FRA "SAMPLE"
-   ===================================================================== */
-var POOL = null, dataError = null;
-function loadData() {
-  dataError = null;
-  return fetch(SHEET_URL, { method: 'GET' })
-    .then(function (r) { return r.json(); })
-    .then(function (rows) {
-      var pool = { lav: [], mellem: [], hoej: [] };
-      rows.forEach(function (r) {
-        var ws = parseFloat(String(r.win_share).replace(',', '.'));
-        if (!r.policy_dk || isNaN(ws)) return;
-        pool[catOf(ws)].push({ uid: r.uid, ws: ws, text: r.policy_dk });
-      });
-      POOL = pool;
-    })
-    .catch(function (e) { dataError = e; });
-}
-var dataPromise = loadData();
-
-// Træk par: tilfældig par-type, ét forslag fra hver kategori, uden gentagelser, tilfældig A/B-rækkefølge
-var PAIR_TYPES = [['lav', 'mellem'], ['lav', 'hoej'], ['mellem', 'hoej']];
-var used = {};
-function drawPair() {
-  var options = PAIR_TYPES.filter(function (t) {
-    return POOL[t[0]].some(function (p) { return !used[p.uid]; }) && POOL[t[1]].some(function (p) { return !used[p.uid]; });
-  });
-  var type = pick(options.length ? options : PAIR_TYPES);
-  var p1 = pick(POOL[type[0]].filter(function (p) { return !used[p.uid]; }));
-  var p2 = pick(POOL[type[1]].filter(function (p) { return !used[p.uid]; }));
-  used[p1.uid] = used[p2.uid] = true;
-  var ab = shuffle([p1, p2]);
-  return { type: type.join('_'), A: ab[0], B: ab[1] };
-}
+R.exp_item = Math.random() < 0.5 ? 'A' : 'B';               // hvilket forslag er eksperimentet
+R.exp_treat = Math.random() < TREAT_SHARE ? 1 : 0;          // ser deltageren tallet
+var ORDER = shuffle(['A', 'B', 'C', 'D'].filter(function (k) { return k !== R.exp_item; })).concat(R.exp_item);
+R.order = ORDER.join('');
+ORDER.forEach(function (k, i) {
+  R[k + '_pos'] = i + 1;
+  R[k + '_treat'] = (k === R.exp_item && R.exp_treat) ? 1 : 0;
+});
 
 /* =====================================================================
    UI-KOMPONENTER
    ===================================================================== */
-var LIKERT = ['Helt uenig', 'Delvist uenig', 'Hverken enig eller uenig', 'Delvist enig', 'Helt enig'];
-
-function radioGroup(name, labels, onChange) {
-  var wrap = el('div', { 'class': 'opts' });
-  labels.forEach(function (lab, i) {
-    var o = el('label', { 'class': 'opt' });
-    var inp = el('input', { type: 'radio', name: name, value: String(i + 1) });
-    o.appendChild(inp);
-    o.appendChild(el('span', null, lab));
-    inp.addEventListener('change', function () {
-      wrap.querySelectorAll('.opt').forEach(function (x) { x.classList.remove('sel'); });
-      o.classList.add('sel');
-      onChange(i + 1);
-    });
-    wrap.appendChild(o);
-  });
-  return wrap;
-}
-
 function navButton(label, onClick) {
   var nav = el('div', { 'class': 'nav' });
-  var b = el('button', null, label || 'Videre');
-  var hint = el('span', { 'class': 'hint' });
-  b.addEventListener('click', function () { onClick(hint); });
+  var b = el('button', { type: 'button' }, label);
+  var hint = el('span', { 'class': 'hint', 'aria-live': 'polite' });
+  b.addEventListener('click', function () { hint.textContent = ''; onClick(hint); });
   nav.appendChild(b); nav.appendChild(hint);
-  return { nav: nav, button: b, hint: hint };
+  return nav;
+}
+function question(label) {
+  var q = el('div', { 'class': 'q' });
+  q.appendChild(el('p', { 'class': 'label' }, label));
+  app.appendChild(q);
+  return q;
+}
+function policyHead(k) {
+  app.appendChild(el('div', { 'class': 'count' }, 'Forslag ' + R[k + '_pos'] + ' af ' + ORDER.length));
+  if (R[k + '_treat']) app.appendChild(el('p', { 'class': 'info' }, ITEMS[k].info));
+  app.appendChild(el('p', { 'class': 'policy' }, ITEMS[k].text));
 }
 
 /* =====================================================================
    SIDER
    ===================================================================== */
 var pageStart = 0;
-function timed(id) { R['t_' + id] = Math.round((now() - pageStart) / 1000); }
+function timed(id) { R[id] = Math.round((now() - pageStart) / 1000); }
 
 function pageIntro(next) {
-  app.appendChild(el('h1', null, 'Intro'));
-  var n = navButton('Start', function (hint) {
-    if (POOL) return next();
-    b.disabled = true; b.textContent = 'Indlæser…';
-    dataPromise.then(function () {
-      if (POOL) return next();
-      b.disabled = false; b.textContent = 'Prøv igen';
-      hint.textContent = 'Spørgeskemaet kunne ikke indlæses. Tjek din internetforbindelse.';
-      dataPromise = loadData();
-    });
-  });
-  var b = n.button;
-  app.appendChild(n.nav);
+  app.appendChild(el('h1', null, 'Introduktion'));
+  app.appendChild(el('p', null, 'I det følgende skal du forestille dig, at du er strategisk rådgiver for dit nationale parti op til næste folketingsvalg.'));
+  app.appendChild(el('p', null, 'Du vil blive præsenteret for en række politiske forslag og skal give din anbefaling til, om forslaget skal være en del af dit partis valgprogram.'));
+  app.appendChild(el('p', null, 'Der er ingen rigtige eller forkerte svar – vi er interesserede i din vurdering.'));
+  app.appendChild(navButton('Start', function () { timed('t_intro'); next(); }));
 }
 
-function pageBackground(next) {
-  app.appendChild(el('p', null, 'Hvor enig eller uenig er du i følgende udsagn?'));
-  app.appendChild(el('p', { 'class': 'stmt' }, '<b>”Høje indkomster burde beskattes højere, end de gør i dag.”</b>'));
-  var val = null;
-  app.appendChild(radioGroup('bg', LIKERT, function (v) { val = v; }));
-  app.appendChild(navButton('Videre', function (hint) {
-    if (!val) { hint.textContent = 'Vælg venligst et svar.'; return; }
-    R.bg_tax_high = val; timed('background'); next();
-  }).nav);
-}
-
-function pageFilter(next) {
-  var intro = el('div');
-  intro.innerHTML =
-    '<p>Forestil dig, at du er med til at rådgive dit partis nationale politiske program.</p>' +
-    '<p>Partiet mangler stadig politiske forslag til sit valgprogram.</p>' +
-    '<p>Du vil blive præsenteret for par af to forskellige forslag. Din opgave er at udvælge det forslag, som du mener vil skabe størst opbakning til partiet i befolkningen.</p>';
-  app.appendChild(intro);
-  var area = el('div');
-  app.appendChild(area);
-  var first = navButton('Videre', function () { first.nav.remove(); timed('filter_intro'); showPair(1); });
-  app.appendChild(first.nav);
-
-  function showPair(i) {
-    area.innerHTML = '';
-    var pair = drawPair();
-    var t0 = now();
-    var box = el('div', { 'class': 'fade' });
-    box.appendChild(el('hr'));
-    box.appendChild(el('div', { 'class': 'pair-count' }, 'Par ' + i + ' af ' + N_PAIRS));
-    box.appendChild(el('p', null, '<b>Hvilket forslag ville du tage med videre i arbejdet med partiets valgprogram?</b>'));
-    box.appendChild(el('p', { 'class': 'muted' }, 'Vælg én'));
+// Side 1 pr. forslag: valg og åbent svar. De lukkede spørgsmål ligger på næste side,
+// så de ikke påvirker det åbne svar.
+function pageChoice(k) {
+  return function (next) {
+    policyHead(k);
     var choice = null;
-    box.appendChild(radioGroup('pair' + i, [
-      '<b>Forslag A:</b> ' + esc(pair.A.text),
-      '<b>Forslag B:</b> ' + esc(pair.B.text)
-    ], function (v) { choice = v === 1 ? 'A' : 'B'; }));
-    box.appendChild(navButton('Videre', function (hint) {
-      if (!choice) { hint.textContent = 'Vælg venligst et forslag.'; return; }
-      var chosen = pair[choice], other = pair[choice === 'A' ? 'B' : 'A'];
-      var k = 'f' + i + '_';
-      R[k + 'pair_type'] = pair.type;
-      R[k + 'A_uid'] = pair.A.uid; R[k + 'A_ws'] = pair.A.ws; R[k + 'A_cat'] = catOf(pair.A.ws);
-      R[k + 'B_uid'] = pair.B.uid; R[k + 'B_ws'] = pair.B.ws; R[k + 'B_cat'] = catOf(pair.B.ws);
-      R[k + 'choice'] = choice;
-      R[k + 'chosen_uid'] = chosen.uid;
-      R[k + 'chosen_ws'] = chosen.ws;
-      R[k + 'chosen_higher'] = chosen.ws > other.ws ? 1 : (chosen.ws < other.ws ? 0 : '');
-      R[k + 'rt_ms'] = now() - t0;
-      if (i < N_PAIRS) { showPair(i + 1); window.scrollTo(0, 0); }
-      else { timed('filter'); next(); }
-    }).nav);
-    area.appendChild(box);
-  }
-}
+    var q1 = question('Ville du anbefale dit parti at tage dette forslag med i sit valgprogram?');
+    var opts = el('div', { 'class': 'opts', role: 'radiogroup' });
+    [['Ja', 1], ['Nej', 0]].forEach(function (o) {
+      var lab = el('label', { 'class': 'opt' });
+      var inp = el('input', { type: 'radio', name: 'valg' });
+      lab.appendChild(inp); lab.appendChild(el('span', null, o[0]));
+      inp.addEventListener('change', function () {
+        opts.querySelectorAll('.opt').forEach(function (x) { x.classList.remove('sel'); });
+        lab.classList.add('sel'); choice = o[1];
+      });
+      opts.appendChild(lab);
+    });
+    q1.appendChild(opts);
 
-function pageGsIntro(next) {
-  app.innerHTML =
-    '<h1>Introduktion</h1>' +
-    '<p>I dag fastsættes grundskyldspromillen i en kommune samlet, sådan at alle grundejere betaler den samme sats.</p>' +
-    '<p>Forestil dig, at regeringen har fremlagt et nyt lovforslag, som vil give kommunerne mere frihed over reguleringen af grundskylden.</p>' +
-    '<p>På den baggrund overvejer kommunalbestyrelser rundt omkring to forskellige modeller, der ændrer den nuværende opkrævning af kommunal grundskyld.</p>' +
-    '<p>I begge modeller erstattes den nuværende model af en ny grundskyld, hvor grundskyldspromillen afhænger af grundens værdi.</p>' +
-    '<p>Du vil nu blive præsenteret for de to forskellige modeller.</p>';
-  app.appendChild(navButton('Videre', function () { timed('gs_intro'); next(); }).nav);
-}
-
-var MODELS = {
-  reg: {
-    letter: null, name: 'regressiv', adj: 'regressive',
-    body: '<p>I denne model indføres en regressiv grundskyld, hvor grundskyldspromillen afhænger af grundens værdi.</p>' +
-          '<p>Ejere af billigere grunde vil betale en højere promille af grundens værdi i grundskyld end ejere af dyrere grunde. Jo højere grundens værdi er, desto lavere vil grundskyldspromillen være.</p>' +
-          '<p>De samlede skatteindtægter fra den nye grundskyld vil svare til kommunens nuværende indtægter fra grundskylden.</p>',
-    img: 'img/regressiv.png',
-    stmt: 'Det er en god idé at indføre en regressiv grundskyld, hvor ejere af billigere grunde betaler en større andel af grundens værdi i grundskyld end ejere af dyrere grunde.'
-  },
-  prog: {
-    letter: null, name: 'progressiv', adj: 'progressive',
-    body: '<p>I denne model indføres en progressiv grundskyld, hvor grundskyldspromillen afhænger af grundens værdi.</p>' +
-          '<p>Ejere af dyrere grunde vil betale en højere promille af grundens værdi i grundskyld end ejere af billigere grunde. Jo højere grundens værdi er, desto højere vil grundskyldspromillen være.</p>' +
-          '<p>De samlede skatteindtægter fra den nye grundskyld vil svare til kommunens nuværende indtægter fra grundskylden.</p>',
-    img: 'img/progressiv.png',
-    stmt: 'Det er en god idé at indføre en progressiv grundskyld, hvor ejere af dyrere grunde betaler en større andel af grundens værdi i grundskyld end ejere af billigere grunde.'
-  }
-};
-// Model A = den der vises først, Model B = den der vises som nummer to
-(R.gs_order === 'reg_first' ? ['reg', 'prog'] : ['prog', 'reg']).forEach(function (k, i) { MODELS[k].letter = i === 0 ? 'A' : 'B'; MODELS[k].pos = i + 1; });
-function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-
-function pageModel(key) {
-  return function (next) {
-    var m = MODELS[key];
-    app.appendChild(el('h1', null, 'Model ' + m.letter + ': ' + cap(m.name) + ' grundskyld'));
-    app.insertAdjacentHTML('beforeend', m.body);
-    app.appendChild(el('img', { src: m.img, alt: 'Illustration af ' + m.name + ' grundskyld' }));
-    app.appendChild(navButton('Videre', function () { timed(key + '_model'); next(); }).nav);
-  };
-}
-
-function pageInfo(key) {
-  return function (next) {
-    var m = MODELS[key];
-    var support = key === 'reg' ? R.gs_reg_support : R.gs_prog_support;
-    var lead = m.pos === 1
-      ? 'I forbindelse med kommunens overvejelser om en ny grundskyld er der blevet gennemført en spørgeskemaundersøgelse blandt et repræsentativt udsnit af borgerne i kommunen.'
-      : 'I forbindelse med kommunens overvejelser om den ny grundskyld er der blevet gennemført en spørgeskemaundersøgelse blandt et repræsentativt udsnit af borgerne i kommunen. I spørgeskemaundersøgelsen blev borgerne også spurgt om denne grundskyld.';
-    app.appendChild(el('p', null, lead));
-    app.appendChild(el('h2', null, 'Borgernes holdninger til Model ' + m.letter + ': ' + cap(m.name) + ' grundskyld'));
-    app.appendChild(el('p', null, '<b>”' + m.stmt + '”</b>'));
-    app.appendChild(el('img', { src: 'img/' + m.name + '_' + support + '.png', alt: support + ' % af borgerne svarede ja' }));
-    app.appendChild(navButton('Videre', function () { timed(key + '_info'); next(); }).nav);
-  };
-}
-
-function pageDV(key) {
-  return function (next) {
-    var m = MODELS[key];
-    var vote = null, evalv = null, share = null;
-
-    // Spørgsmål 1
-    var q1 = el('div', { 'class': 'q' });
-    q1.innerHTML =
-      '<p>Forestil dig, at i en tænkt kommune, anført af borgmesterpartiet, stemmer den ' + m.adj + ' grundskyld igennem, og at reformen gennemføres.</p>' +
-      '<p><b>Hvordan tror du, at opbakningen til borgmesterpartiet vil ændre sig blandt borgerne ved det næste kommunalvalg som følge af denne reform?</b></p>';
-    var sl = el('div', { 'class': 'slider' });
-    var range = el('input', { type: 'range', min: '-25', max: '25', step: '1', value: '0', 'class': 'untouched', 'aria-label': 'Ændring i opbakning' });
-    var ticks = el('div', { 'class': 'ticks' }, '<span>−25 %</span><span>0</span><span>+25 %</span>');
-    var valEl = el('div', { 'class': 'val muted' }, 'Klik eller træk på skalaen for at angive dit svar.');
-    sl.appendChild(range); sl.appendChild(ticks); sl.appendChild(valEl);
-    q1.appendChild(sl);
-    app.appendChild(q1);
-
-    // Spørgsmål 1b: forventet andel af borgerne, der bakker op
-    var q1b = el('div', { 'class': 'q' });
-    q1b.appendChild(el('p', null, '<b>Hvor stor en andel af borgerne tror du vil bakke op om reformen, efter den er gennemført?</b>'));
-    q1b.appendChild(radioGroup(key + '_share', ['Under 25 %', '25\u201350 %', '51\u201375 %', 'Over 75 %'], function (v) { share = v; }));
-    app.appendChild(q1b);
-
-    // Spørgsmål 2
-    var q2 = el('div', { 'class': 'q' });
-    q2.appendChild(el('p', null, 'Hvor enig eller uenig er du i følgende udsagn?'));
-    q2.appendChild(el('p', { 'class': 'stmt' }, '<b>”Det er en god idé at indføre den ' + m.adj + ' grundskyld.”</b>'));
-    q2.appendChild(radioGroup(key + '_eval', LIKERT, function (v) { evalv = v; }));
-    app.appendChild(q2);
-
-    // Spørgsmål 3 (vises, når spørgsmål 1 er besvaret)
-    var q3 = el('div', { 'class': 'q' });
-    q3.style.display = 'none';
-    var q3text = el('p');
-    var q3ask = el('p');
-    var ta = el('textarea', { 'aria-label': 'Åbent svar' });
-    q3.appendChild(q3text); q3.appendChild(q3ask); q3.appendChild(ta);
-    app.appendChild(q3);
-
-    function updateQ3() {
-      if (vote === 0) {
-        q3text.innerHTML = 'Du har vurderet, at opbakningen til borgmesterpartiet ikke vil ændre sig ved næste kommunalvalg, hvis kommunen indfører den ' + m.adj + ' grundskyld.';
-        q3ask.innerHTML = 'Skriv venligst dine tanker og overvejelser om, hvorfor du ikke forventer en ændring i opbakningen til borgmesterpartiet.';
-      } else {
-        q3text.innerHTML = 'Du har vurderet, at opbakningen til borgmesterpartiet vil ændre sig med <b>' + fmtPct(vote) + '</b> ved næste kommunalvalg, hvis kommunen indfører den ' + m.adj + ' grundskyld.';
-        q3ask.innerHTML = 'Skriv venligst dine tanker og overvejelser om, hvorfor du forventer denne ændring i opbakningen til borgmesterpartiet.';
-      }
-    }
-    function onSlide() {
-      range.classList.remove('untouched');
-      vote = parseInt(range.value, 10);
-      valEl.textContent = 'Dit svar: ' + fmtPct(vote);
-      valEl.classList.remove('muted');
-      if (q3.style.display === 'none') { q3.style.display = ''; q3.classList.add('fade'); }
-      updateQ3();
-    }
-    range.addEventListener('input', onSlide);
-    range.addEventListener('change', onSlide);
-    range.addEventListener('pointerdown', function () { setTimeout(onSlide, 0); });
+    var q2 = question('Hvad tror du, der ville ske, hvis dit parti gik til valg på dette forslag?');
+    var ta = el('textarea', { 'aria-label': 'Hvad tror du, der ville ske, hvis dit parti gik til valg på dette forslag?' });
+    q2.appendChild(ta);
 
     app.appendChild(navButton('Videre', function (hint) {
-      if (vote === null || !share || !evalv) { hint.textContent = 'Besvar venligst spørgsmålene ovenfor.'; return; }
-      R[key + '_dv_vote'] = vote;
-      R[key + '_dv_share'] = share;   // 1 = under 25 %, 2 = 25-50 %, 3 = 51-75 %, 4 = over 75 %
-      R[key + '_dv_share_label'] = ['', 'under25', '25-50', '51-75', 'over75'][share];
-      R[key + '_dv_eval'] = evalv;
-      R[key + '_dv_open'] = ta.value.trim();
-      timed(key + '_dv');
-      next();
-    }).nav);
+      if (choice === null) { hint.textContent = 'Vælg venligst ja eller nej.'; return; }
+      R[k + '_valg'] = choice;
+      R[k + '_aabent'] = ta.value.trim();
+      timed(k + '_t1'); next();
+    }));
   };
 }
 
-function pageEnd() {
-  R.end_time = new Date().toISOString();
-  R.duration_sec = Math.round((Date.parse(R.end_time) - Date.parse(R.start_time)) / 1000);
-  app.innerHTML = '<p class="muted">Gemmer din besvarelse…</p>';
-  submit().then(function () {
-    app.innerHTML = '<h1>Tak for din besvarelse.</h1><p>Du kan nu lukke vinduet.</p>';
-  }).catch(function () {
-    app.innerHTML = '<p>Din besvarelse kunne ikke gemmes. Tjek din internetforbindelse.</p>';
-    app.appendChild(navButton('Prøv igen', function () { pageEnd(); }).nav);
-  });
+// Side 2 pr. forslag: elektoral sanktion og forventet konflikt
+function pageClosed(k) {
+  return function (next) {
+    policyHead(k);
+
+    var vote = null;
+    var q3 = question('Hvis dit parti gik til valg på dette forslag, hvordan tror du så, at det ville påvirke dit partis opbakning ved næste valg?');
+    var range = el('input', { type: 'range', min: -MAX_VOTE, max: MAX_VOTE, step: 1, value: 0, 'class': 'untouched', 'aria-label': 'Ændring i opbakning i procentpoint' });
+    var valEl = el('div', { 'class': 'val muted' }, 'Klik eller træk på skalaen for at angive dit svar.');
+    q3.appendChild(range);
+    q3.appendChild(el('div', { 'class': 'ticks' }, '<span>−' + MAX_VOTE + '</span><span>0</span><span>+' + MAX_VOTE + '</span>'));
+    q3.appendChild(valEl);
+    function onVote() {
+      range.classList.remove('untouched'); vote = parseInt(range.value, 10);
+      valEl.textContent = 'Dit svar: ' + fmtVote(vote); valEl.classList.remove('muted');
+    }
+    range.addEventListener('input', onVote); range.addEventListener('change', onVote);
+    range.addEventListener('pointerup', function () { setTimeout(onVote, 0); });
+
+    var q4 = question('Forestil dig 100 vælgere. Hvis dit parti gik til valg på forslaget, hvor mange ville så blande sig i debatten?');
+    var c = conflictCircle(q4);
+
+    app.appendChild(navButton('Videre', function (hint) {
+      if (vote === null) { hint.textContent = 'Angiv venligst dit svar på skalaen for opbakning.'; return; }
+      if (!c.answered()) { hint.textContent = 'Træk i skyderne under cirklen, eller sæt kryds ved, at ingen ville blande sig.'; return; }
+      R[k + '_sanktion'] = vote;
+      R[k + '_for'] = c.f(); R[k + '_imod'] = c.i(); R[k + '_udenfor'] = 100 - c.f() - c.i();
+      timed(k + '_t2'); next();
+    }));
+  };
 }
 
+// Cirkel med 100 vælgere: de, der blander sig, fylder op fra midten (for til venstre, imod til højre)
+function conflictCircle(parent) {
+  var NS = 'http://www.w3.org/2000/svg', dots = [], touched = false;
+  var GREEN = '#1D9E75', ORANGE = '#D85A30', GREY = '#efefef', GREYL = '#9a9a9a';
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('id', 'circle'); svg.setAttribute('viewBox', '-150 -150 300 300'); svg.setAttribute('role', 'img');
+  for (var n = 0; n < 100; n++) {
+    var r = 13.6 * Math.sqrt(n + 0.5), t = n * 2.399963, x = r * Math.cos(t), y = r * Math.sin(t);
+    var d = document.createElementNS(NS, 'rect');
+    d.setAttribute('x', (x - 8.5).toFixed(1)); d.setAttribute('y', (y - 8.5).toFixed(1));
+    d.setAttribute('width', 17); d.setAttribute('height', 17);
+    svg.appendChild(d); dots.push({ x: x, e: d });
+  }
+  parent.appendChild(svg);
+
+  function row(label, color, line, radius, slider) {
+    var w = el('div', { 'class': 'crow' });
+    var top = el('div', { 'class': 'top' });
+    top.appendChild(el('span', null, '<span class="key" style="background:' + color + ';border-color:' + line + ';border-radius:' + radius + '"></span>' + label));
+    var out = el('b', null, '0'); top.appendChild(out); w.appendChild(top);
+    var inp = null;
+    if (slider) { inp = el('input', { type: 'range', min: 0, max: 100, step: 1, value: 0, 'aria-label': label + ', antal ud af 100' }); w.appendChild(inp); }
+    parent.appendChild(w);
+    return { out: out, inp: inp };
+  }
+  var a = row('Ville tale for forslaget', GREEN, GREEN, '50%', true);
+  var b = row('Ville tale imod forslaget', ORANGE, ORANGE, '3px', true);
+  var o = row('Ville ikke blande sig', GREY, GREYL, '50%', false);
+  var noneLab = el('label', { 'class': 'opt' });
+  var none = el('input', { type: 'checkbox' });
+  noneLab.appendChild(none); noneLab.appendChild(el('span', null, 'Ingen ville blande sig'));
+  parent.appendChild(noneLab);
+
+  function paint(q, fill, line, rx) { q.e.setAttribute('fill', fill); q.e.setAttribute('stroke', line); q.e.setAttribute('rx', rx); }
+  function draw() {
+    var f = +a.inp.value, i = +b.inp.value, m = f + i;
+    dots.slice(0, m).sort(function (u, v) { return u.x - v.x; }).forEach(function (q, k) {
+      if (k < f) paint(q, GREEN, GREEN, 8.5); else paint(q, ORANGE, ORANGE, 4);
+    });
+    dots.slice(m).forEach(function (q) { paint(q, GREY, GREYL, 8.5); });
+    a.out.textContent = f; b.out.textContent = i; o.out.textContent = 100 - m;
+    svg.setAttribute('aria-label', f + ' taler for, ' + i + ' taler imod, ' + (100 - m) + ' blander sig ikke');
+  }
+  function moved(me, other) {
+    return function () {
+      if (+me.value + +other.value > 100) me.value = 100 - +other.value;   // summen kan ikke overstige 100
+      touched = true; none.checked = false; noneLab.classList.remove('sel'); draw();
+    };
+  }
+  a.inp.addEventListener('input', moved(a.inp, b.inp));
+  b.inp.addEventListener('input', moved(b.inp, a.inp));
+  none.addEventListener('change', function () {
+    noneLab.classList.toggle('sel', none.checked);
+    if (none.checked) { a.inp.value = 0; b.inp.value = 0; touched = false; draw(); }
+  });
+  draw();
+  return {
+    f: function () { return +a.inp.value; },
+    i: function () { return +b.inp.value; },
+    answered: function () { return none.checked || (touched && +a.inp.value + +b.inp.value > 0); }
+  };
+}
+
+/* =====================================================================
+   AFSLUTNING: svarene gemmes, før debriefingen vises
+   ===================================================================== */
 function submit() {
-  // text/plain undgår CORS-preflight; Apps Script læser e.postData.contents
-  return fetch(SHEET_URL, {
+  if (TEST) return Promise.resolve();
+  return fetch(SHEET_URL, {               // text/plain undgår CORS-preflight
     method: 'POST', mode: 'no-cors', keepalive: true,
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(R)
   });
 }
+function pageEnd() {
+  if (!R.end_time) {
+    R.end_time = new Date().toISOString();
+    R.duration_sec = Math.round((Date.parse(R.end_time) - Date.parse(R.start_time)) / 1000);
+  }
+  app.innerHTML = '<p class="muted">Gemmer din besvarelse…</p>';
+  submit().then(debrief).catch(function () {
+    app.innerHTML = '<p>Din besvarelse kunne ikke gemmes. Tjek din internetforbindelse.</p>';
+    app.appendChild(navButton('Prøv igen', pageEnd));
+  });
+}
+function debrief() {
+  var first = TREAT_SHARE >= 1
+    ? 'Ved det sidste forslag så du et tal fra en meningsmåling. Deltagerne fik vist ét af to tal, og hvilket blev afgjort ved lodtrækning.'
+    : 'Ved det sidste forslag fik nogle deltagere vist et tal fra en meningsmåling, mens andre ikke gjorde. Det blev afgjort ved lodtrækning.';
+  app.innerHTML =
+    '<h1>Tak for din besvarelse</h1>' +
+    '<p>' + first + '</p>' +
+    '<p>Begge målinger er gennemført af Epinion: <a href="https://fho.dk/blog/2026/02/24/en-stor-del-af-befolkningen-bakker-op-om-en-formueskat/" target="_blank" rel="noopener">den ene for Fagbevægelsens Hovedorganisation (FH)</a> i januar 2026 blandt 2.002 personer, <a href="https://skattebetalerne.dk/ny-meningsmaling-det-mener-danskerne-om-skat/" target="_blank" rel="noopener">den anden for Skattebetalerne</a> i august 2025 blandt 1.008 personer.</p>' +
+    '<p>Tallene handler om skattesystemet generelt og ikke om det konkrete forslag, du tog stilling til.</p>' +
+    '<p>Du kan nu lukke vinduet.</p>';
+  if (TEST) {
+    app.appendChild(el('p', { 'class': 'muted' }, 'Testtilstand: intet er sendt. Data:'));
+    var pre = el('pre'); pre.textContent = JSON.stringify(R, null, 2); app.appendChild(pre);
+  }
+}
 
 /* =====================================================================
    FLOW
    ===================================================================== */
-var first = R.gs_order === 'reg_first' ? 'reg' : 'prog';
-var second = first === 'reg' ? 'prog' : 'reg';
-var FLOW = [pageIntro, pageBackground, pageFilter, pageGsIntro, pageModel(first)];
-if (R.gs_info) FLOW.push(pageInfo(first));
-FLOW.push(pageDV(first), pageModel(second));
-if (R.gs_info) FLOW.push(pageInfo(second));
-FLOW.push(pageDV(second));
+var FLOW = [pageIntro];
+ORDER.forEach(function (k) { FLOW.push(pageChoice(k), pageClosed(k)); });
 
 var cur = -1;
 function go() {
