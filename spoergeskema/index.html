@@ -196,7 +196,7 @@ function pageClosed(k) {
 
     app.appendChild(navButton('Videre', function (hint) {
       if (vote === null) { hint.textContent = 'Angiv venligst dit svar på skalaen for opbakning.'; return; }
-      if (!c.answered()) { hint.textContent = 'Træk i skyderne under cirklen, eller sæt kryds ved, at ingen ville blande sig.'; return; }
+      if (!c.answered()) { hint.textContent = 'Træk venligst i skyderne under cirklen for at angive dit svar.'; return; }
       R[k + '_sanktion'] = vote;
       R[k + '_for'] = c.f(); R[k + '_imod'] = c.i(); R[k + '_udenfor'] = 100 - c.f() - c.i();
       timed(k + '_t2'); next();
@@ -232,10 +232,6 @@ function conflictCircle(parent) {
   var a = row('Ville tale for forslaget', GREEN, GREEN, '50%', true);
   var b = row('Ville tale imod forslaget', ORANGE, ORANGE, '3px', true);
   var o = row('Ville ikke blande sig', GREY, GREYL, '50%', false);
-  var noneLab = el('label', { 'class': 'opt' });
-  var none = el('input', { type: 'checkbox' });
-  noneLab.appendChild(none); noneLab.appendChild(el('span', null, 'Ingen ville blande sig'));
-  parent.appendChild(noneLab);
 
   function paint(q, fill, line, rx) { q.e.setAttribute('fill', fill); q.e.setAttribute('stroke', line); q.e.setAttribute('rx', rx); }
   function draw() {
@@ -250,20 +246,16 @@ function conflictCircle(parent) {
   function moved(me, other) {
     return function () {
       if (+me.value + +other.value > 100) me.value = 100 - +other.value;   // summen kan ikke overstige 100
-      touched = true; none.checked = false; noneLab.classList.remove('sel'); draw();
+      touched = true; draw();
     };
   }
   a.inp.addEventListener('input', moved(a.inp, b.inp));
   b.inp.addEventListener('input', moved(b.inp, a.inp));
-  none.addEventListener('change', function () {
-    noneLab.classList.toggle('sel', none.checked);
-    if (none.checked) { a.inp.value = 0; b.inp.value = 0; touched = false; draw(); }
-  });
   draw();
   return {
     f: function () { return +a.inp.value; },
     i: function () { return +b.inp.value; },
-    answered: function () { return none.checked || (touched && +a.inp.value + +b.inp.value > 0); }
+    answered: function () { return touched; }
   };
 }
 
